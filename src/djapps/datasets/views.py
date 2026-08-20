@@ -123,7 +123,7 @@ from djapps.datasets.openapi import (
     DATASET_ID_PARAMETER,
     DATASET_LIST_PARAMETERS,
 )
-from djapps.datasets.structured_data import build_structured_payload
+from djapps.datasets.structured_data import apply_geo_row_filter, build_structured_payload
 from djapps.datasets.tasks import run_bulk_action_job
 from djapps.datasets.tasks import run_bulk_upload_job
 from djapps.user_management.api.permissions import HasPermission
@@ -2627,6 +2627,24 @@ class DatasetFileView(DatasetScopedViewSet):
                 description="Maximum number of rows to return. Minimum 1, maximum 200.",
                 default=50,
             ),
+            OpenApiParameter(
+                name="area_level",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                description="Comma-separated census area levels (e.g. LVL3 or LVL1,LVL2).",
+            ),
+            OpenApiParameter(
+                name="parent_code",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                description="Canonical parent area_code for the selected grain.",
+            ),
+            OpenApiParameter(
+                name="area_code_prefix",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                description="Keep rows whose area_code starts with this prefix.",
+            ),
         ],
         responses={
             200: success_response_schema(
@@ -2659,15 +2677,32 @@ class DatasetFileView(DatasetScopedViewSet):
                 }
             )
 
+        offset = params.validated_data["offset"]
+        limit = params.validated_data["limit"]
+        area_level = params.validated_data.get("area_level")
+        parent_code = params.validated_data.get("parent_code")
+        area_code_prefix = params.validated_data.get("area_code_prefix")
+        geo_filtered = bool(area_level or parent_code or area_code_prefix)
+        structured_payload = build_structured_payload(
+            dataset_file,
+            offset=0 if geo_filtered else offset,
+            limit=None if geo_filtered else limit,
+        )
+        if geo_filtered:
+            structured_payload = apply_geo_row_filter(
+                structured_payload,
+                offset,
+                limit,
+                area_level=area_level,
+                parent_code=parent_code,
+                area_code_prefix=area_code_prefix,
+            )
+
         payload = {
             "file_id": dataset_file.id,
             "filename": dataset_file.filename,
             "file_format": dataset_file.file_format,
-            **build_structured_payload(
-                dataset_file,
-                offset=params.validated_data["offset"],
-                limit=params.validated_data["limit"],
-            ),
+            **structured_payload,
         }
 
         log_dataset_event(

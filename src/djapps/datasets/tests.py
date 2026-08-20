@@ -1584,6 +1584,67 @@ class DatasetWorkflowTests(TestCase):
         )
         self.assertIn("file_data_accessed", actions)
 
+    def test_structured_dataset_api_filters_rows_by_area_and_parent(self):
+        dataset = self.create_draft_dataset(slug="geo-data-filter")
+        upload_response = self.upload_file(
+            dataset,
+            "population.json",
+            json.dumps(
+                [
+                    {
+                        "area_name": "Tanzania",
+                        "area_code": "TZ",
+                        "area_level": "LVL1",
+                        "data_value": 100,
+                    },
+                    {
+                        "area_name": "Dodoma",
+                        "area_code": "1",
+                        "area_level": "LVL3",
+                        "parent_code": "TZMAIN",
+                        "geo_parent_code": "TZMAIN",
+                        "data_value": 10,
+                    },
+                    {
+                        "area_name": "Kondoa",
+                        "area_code": "10105",
+                        "area_level": "LVL5",
+                        "parent_code": "1",
+                        "geo_parent_code": "1",
+                        "data_value": 4,
+                    },
+                    {
+                        "area_name": "Arusha CC",
+                        "area_code": "20101",
+                        "area_level": "LVL5",
+                        "parent_code": "2",
+                        "geo_parent_code": "2",
+                        "data_value": 8,
+                    },
+                ]
+            ).encode("utf-8"),
+            "application/json",
+        )
+        dataset_file_id = upload_response.data["data"]["id"]
+
+        regions = self.client.get(
+            f"/api/v1/dataset/files/{dataset_file_id}/data/",
+            {"area_level": "LVL3", "limit": 50},
+        )
+        self.assertEqual(regions.status_code, 200)
+        region_rows = regions.data["data"]["rows"]
+        self.assertEqual([row["area_name"] for row in region_rows], ["Dodoma"])
+        self.assertEqual(regions.data["data"]["total_rows"], 1)
+
+        councils = self.client.get(
+            f"/api/v1/dataset/files/{dataset_file_id}/data/",
+            {"area_level": "LVL5", "parent_code": "1", "limit": 50},
+        )
+        self.assertEqual(councils.status_code, 200)
+        council_rows = councils.data["data"]["rows"]
+        self.assertEqual([row["area_name"] for row in council_rows], ["Kondoa"])
+        self.assertEqual(councils.data["data"]["total_rows"], 1)
+
     def test_structured_dataset_api_supports_xls_files(self):
         dataset = self.create_draft_dataset(slug="structured-xls-dataset")
         upload_response = self.upload_file(

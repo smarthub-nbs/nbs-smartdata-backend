@@ -757,6 +757,9 @@ class DatasetFileSerializer(ModelSerializer):
 class DatasetFileDataQuerySerializer(serializers.Serializer):
     limit = serializers.IntegerField(required=False, min_value=1, max_value=200, default=50)
     offset = serializers.IntegerField(required=False, min_value=0, default=0)
+    area_level = serializers.CharField(required=False, allow_blank=False)
+    parent_code = serializers.CharField(required=False, allow_blank=False)
+    area_code_prefix = serializers.CharField(required=False, allow_blank=False)
 
 
 class DatasetFileValidateSerializer(serializers.Serializer):

@@ -14,6 +14,7 @@ from djapps.datasets.constants import (
     XLSX_PACKAGE_REL_NS,
     XLSX_REL_NS,
 )
+from djapps.datasets.geo_tree import filter_geo_rows, parse_area_levels
 from djapps.datasets.storage import open_dataset_file
 
 
@@ -289,6 +290,26 @@ def build_json_rows(payload):
         return headers, rows
 
     return ["value"], [{"value": item} for item in rows_source]
+
+
+def apply_geo_row_filter(payload, offset, limit, *, area_level=None, parent_code=None, area_code_prefix=None):
+    rows = list(payload.get("rows") or [])
+    filtered = filter_geo_rows(
+        rows,
+        area_levels=parse_area_levels(area_level),
+        parent_code=parent_code,
+        area_code_prefix=area_code_prefix,
+    )
+    page = paginate_items(filtered, offset, limit)
+    sliced = filtered[offset:] if limit is None else filtered[offset: offset + limit]
+    next_payload = {
+        **payload,
+        "rows": sliced,
+        **page,
+    }
+    if payload.get("structure_type") == "json":
+        next_payload["data"] = sliced
+    return next_payload
 
 
 def paginate_items(items, offset, limit):
