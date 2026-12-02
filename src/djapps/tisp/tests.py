@@ -1,12 +1,18 @@
 from unittest.mock import patch
 
+from types import SimpleNamespace
+
 from django.test import SimpleTestCase, TestCase
 
 from djapps.tisp.management.commands.bootstrap_tisp_data import (
     Command as BootstrapTispDataCommand,
 )
 from djapps.tisp.models import TispApiResponseCache, TispDataValue
-from djapps.tisp.services import _normalize_search_query, search_cached_tisp_data
+from djapps.tisp.services import (
+    _normalize_search_query,
+    _summarize_rows,
+    search_cached_tisp_data,
+)
 
 
 class TispQueryNormalizationTests(SimpleTestCase):
@@ -138,7 +144,26 @@ class TispCachedSearchTests(TestCase):
         self.assertEqual(TispApiResponseCache.objects.count(), 1)
         self.assertEqual(TispDataValue.objects.count(), 1)
         self.assertIn("5,404,117", first[0]["dataSummary"])
+        self.assertIn("in 2012", first[0]["dataSummary"])
         self.assertEqual(first, second)
+
+    def test_blank_time_name_is_omitted_from_the_summary(self):
+        summary = _summarize_rows(
+            [
+                SimpleNamespace(
+                    datavalue=1068614,
+                    subgroup_name="Female",
+                    indicator_name="Population size",
+                    area_name="Dodoma",
+                    time_name=" ",
+                )
+            ]
+        )
+
+        self.assertEqual(
+            summary,
+            "Population size for Female in Dodoma was 1,068,614.",
+        )
 
 
 class TispBootstrapCommandTests(TestCase):

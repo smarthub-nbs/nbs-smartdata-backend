@@ -428,10 +428,15 @@ def _prioritize_census_records(rows):
     return sorted(rows, key=lambda row: (0 if row.area_code == "TZ" else 1, row.area_name))
 
 
+def _time_clause(time_name):
+    year = str(time_name or "").strip()
+    return f" in {year}" if year else ""
+
+
 def _map_census_records(rows):
     first = rows[0]
     facts = [
-        f"{row.indicator_name} in {row.area_name} was {_format_value(row.data_value)} in {row.time_name}"
+        f"{row.indicator_name} in {row.area_name} was {_format_value(row.data_value)}{_time_clause(row.time_name)}"
         for row in rows[:4]
         if row.data_value is not None
     ]
@@ -553,7 +558,7 @@ def _summarize_rows(rows):
         subgroup = f" for {row.subgroup_name}" if row.subgroup_name else ""
         facts.append(
             f"{row.indicator_name}{subgroup} in {row.area_name} "
-            f"was {_format_value(row.datavalue)} in {row.time_name}"
+            f"was {_format_value(row.datavalue)}{_time_clause(row.time_name)}"
         )
     return f"{'; '.join(facts)}." if facts else ""
 
