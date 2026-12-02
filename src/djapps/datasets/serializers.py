@@ -160,6 +160,8 @@ class DatasetMetadataSummarySerializer(ModelSerializer):
             "frequency",
             "region",
             "year",
+            "unit",
+            "revision",
             "publisher_name",
         )
 
@@ -511,6 +513,14 @@ class DatasetSubmitReviewSerializer(serializers.Serializer):
 class DatasetReviewSerializer(serializers.Serializer):
     action = serializers.ChoiceField(choices=DATASET_REVIEW_ACTION_CHOICES)
     reason = serializers.CharField(required=False, allow_blank=True, max_length=500)
+    revision = serializers.ChoiceField(
+        choices=(
+            ("provisional", "Provisional"),
+            ("revised", "Revised"),
+            ("final", "Final"),
+        ),
+        required=False,
+    )
 
     def validate(self, attrs):
         if attrs["action"] == "reject" and not attrs.get("reason"):
@@ -924,8 +934,11 @@ class DatasetMetadataSerializer(ModelSerializer):
             "frequency",
             "region",
             "year",
+            "unit",
+            "revision",
             "publisher_name",
         )
+        read_only_fields = ("revision", "publisher_name")
 
     def validate_year(self, value):
         if value is None:

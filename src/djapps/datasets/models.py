@@ -345,6 +345,16 @@ class DatasetMetadata(BaseModel):
     )
     region = models.CharField(max_length=100, blank=True)
     year = models.PositiveIntegerField(blank=True, null=True)
+    unit = models.CharField(max_length=40, blank=True)
+    revision = models.CharField(
+        max_length=16,
+        blank=True,
+        choices=(
+            ("provisional", "Provisional"),
+            ("revised", "Revised"),
+            ("final", "Final"),
+        ),
+    )
     publisher_name = models.CharField(max_length=255, blank=True)
 
     class Meta:

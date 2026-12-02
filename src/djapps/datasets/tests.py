@@ -308,6 +308,69 @@ class DatasetWorkflowTests(TestCase):
             format="json",
         )
 
+    def test_cited_series_needs_a_unit_and_a_reviewer_revision_before_publish(self):
+        dataset = self.create_draft_dataset(slug="cited-population")
+        self.client.force_authenticate(user=self.editor)
+        upload = self.client.post(
+            "/api/v1/dataset/files/",
+            {
+                "dataset_id": str(dataset.id),
+                "file": SimpleUploadedFile(
+                    "population.csv",
+                    (
+                        "indicator_name,area_name,time_name,data_value\n"
+                        "Population size,Tanzania,2022,61741120\n"
+                    ).encode(),
+                    content_type="text/csv",
+                ),
+                "is_primary": True,
+            },
+            format="multipart",
+        )
+        self.assertEqual(upload.status_code, 201)
+        self.add_metadata(dataset)
+        self.add_tag(dataset)
+        metadata = dataset.metadata.order_by("-created_at").first()
+        self.client.force_authenticate(user=self.editor)
+        missing_unit = self.client.post(
+            f"/api/v1/dataset/{dataset.id}/submit-review/",
+            {"reason": "Ready for admin review."},
+            format="json",
+        )
+        self.assertEqual(missing_unit.status_code, 200)
+
+        refused = self.approve_dataset(dataset)
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn(
+            "revision",
+            refused.data["error"]["details"]["fields"],
+        )
+
+        self.client.force_authenticate(user=self.admin)
+        approved = self.client.post(
+            f"/api/v1/dataset/{dataset.id}/review/",
+            {"action": "approve", "revision": "final"},
+            format="json",
+        )
+        self.assertEqual(approved.status_code, 200)
+
+        blocked = self.publish_dataset(dataset)
+        self.assertEqual(blocked.status_code, 400)
+        self.assertIn("unit", blocked.data["error"]["details"]["fields"])
+
+        self.client.force_authenticate(user=self.admin)
+        unit_response = self.client.patch(
+            f"/api/v1/dataset/metadata/{metadata.id}/",
+            {"unit": "persons"},
+            format="json",
+        )
+        self.assertEqual(unit_response.status_code, 200)
+
+        published = self.publish_dataset(dataset)
+        self.assertEqual(published.status_code, 200)
+        dataset.refresh_from_db()
+        self.assertEqual(dataset.status, DatasetStatus.PUBLISHED)
+
     def test_editor_creates_draft_and_submission_requires_complete_dataset(self):
         dataset = self.create_draft_dataset()
 

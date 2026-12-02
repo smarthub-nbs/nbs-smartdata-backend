@@ -1760,6 +1760,25 @@ class DatasetReviewView(DatasetBaseView):
         action_name = serializer.validated_data["action"]
         old_status = dataset.status
         if action_name == "approve":
+            from .citation import REVISIONS, is_cited_series, latest_metadata
+
+            if is_cited_series(dataset):
+                revision = serializer.validated_data.get("revision") or ""
+                if revision not in REVISIONS:
+                    raise ValidationError(
+                        {
+                            "revision": [
+                                "Choose provisional, revised, or final."
+                            ]
+                        }
+                    )
+                metadata = latest_metadata(dataset)
+                if metadata is None:
+                    raise ValidationError(
+                        {"metadata": ["Dataset metadata is required."]}
+                    )
+                metadata.revision = revision
+                metadata.save(update_fields=["revision", "updated_at"])
             dataset.status = DatasetStatus.APPROVED
             reason = (
                 serializer.validated_data.get("reason")
@@ -1833,6 +1852,12 @@ class DatasetPublishView(DatasetBaseView):
             raise ValidationError(
                 {"status": ["Only approved datasets can be published."]}
             )
+
+        from .citation import citation_publish_errors
+
+        citation_errors = citation_publish_errors(dataset)
+        if citation_errors:
+            raise ValidationError(citation_errors)
 
         old_status = dataset.status
         dataset.status = DatasetStatus.PUBLISHED
