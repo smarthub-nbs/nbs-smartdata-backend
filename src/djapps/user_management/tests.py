@@ -126,7 +126,11 @@ class APIResponseFormatTests(TestCase):
         assert_access_cookie_set(self, response)
         assert_refresh_cookie_set(self, response)
         created_user = User.objects.get(email="format-test@example.com")
-        self.assertIn("user", created_user.groups.values_list("name", flat=True))
+        self.assertEqual(created_user.account_origin, "public")
+        self.assertEqual(
+            set(created_user.groups.values_list("name", flat=True)),
+            {"user"},
+        )
 
     def test_register_rejects_password_that_does_not_meet_strength_policy(self):
         response = self.client.post(
@@ -218,6 +222,54 @@ class APIResponseFormatTests(TestCase):
             redirect_uri="http://localhost:3000/auth/github/callback",
             code_verifier="uD5Stn6W2vEx8f3nF0Y6nQKq6C7eB1hW4rT9mLp2aXy",
         )
+        created_user = User.objects.get(email="lodyne@example.com")
+        self.assertEqual(created_user.account_origin, "social")
+        self.assertEqual(
+            set(created_user.groups.values_list("name", flat=True)),
+            {"user"},
+        )
+
+    @patch("djapps.user_management.api.views.fetch_provider_json")
+    @patch("djapps.user_management.api.views.exchange_github_code_for_access_token")
+    def test_github_social_login_rejects_an_nbs_account(
+        self,
+        exchange_github_code_for_access_token,
+        fetch_provider_json,
+    ):
+        officer = User.objects.create_user(
+            email="officer@nbs.go.tz",
+            password="StrongPass123!",
+        )
+        exchange_github_code_for_access_token.return_value = "gho_example_token"
+        fetch_provider_json.side_effect = [
+            {"name": "NBS Officer"},
+            [
+                {
+                    "email": "officer@nbs.go.tz",
+                    "primary": True,
+                    "verified": True,
+                }
+            ],
+        ]
+
+        response = self.client.post(
+            "/api/v1/auth/social/github/",
+            {
+                "code": "github_temp_code",
+                "redirect_uri": "http://localhost:3000/auth/github/callback",
+                "code_verifier": "uD5Stn6W2vEx8f3nF0Y6nQKq6C7eB1hW4rT9mLp2aXy",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.data["success"])
+        self.assertIn(
+            "cannot open an NBS account",
+            response.data["error"]["details"]["non_field_errors"][0],
+        )
+        officer.refresh_from_db()
+        self.assertEqual(officer.account_origin, "staff")
 
     def test_github_social_login_requires_oauth_code_payload(self):
         response = self.client.post(
@@ -933,9 +985,33 @@ class UserManagementFeatureTests(TestCase):
         )
         self.assertEqual(group_response.status_code, 200)
         created_user = User.objects.get(pk=created_user_id)
+        self.assertEqual(created_user.account_origin, "staff")
         self.assertEqual(
             set(created_user.groups.values_list("name", flat=True)),
             {"developer", "user"},
+        )
+
+    def test_public_account_cannot_be_assigned_a_publishing_role(self):
+        self.client.force_authenticate(user=self.admin)
+        public_user = User.objects.create_user(
+            email="visitor@example.com",
+            password="StrongPass123!",
+        )
+        public_user.account_origin = "public"
+        public_user.save(update_fields=["account_origin"])
+
+        response = self.client.post(
+            f"/api/v1/users/{public_user.id}/groups/",
+            {"groups": ["editor"]},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.data["success"])
+        public_user.refresh_from_db()
+        self.assertEqual(
+            set(public_user.groups.values_list("name", flat=True)),
+            {"user"},
         )
 
     def test_admin_user_create_rejects_weak_password(self):

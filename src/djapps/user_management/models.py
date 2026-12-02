@@ -51,6 +51,15 @@ class User(AbstractUser, BaseModel):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     email = models.EmailField(unique=True)
     is_verified = models.BooleanField(default=False)
+    account_origin = models.CharField(
+        max_length=16,
+        choices=(
+            ("staff", "NBS staff"),
+            ("public", "Public registration"),
+            ("social", "Google or GitHub"),
+        ),
+        default="staff",
+    )
     last_login_at = models.DateTimeField(blank=True, null=True)
     token_version = models.PositiveIntegerField(default=0)
 

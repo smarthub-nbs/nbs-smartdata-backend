@@ -10,7 +10,7 @@ from rest_framework_simplejwt.serializers import (
 
 from ..models import User
 from .accounts import mark_user_logged_in
-from ..roles import sync_user_groups
+from ..roles import ACCOUNT_ORIGIN_PUBLIC, ACCOUNT_ORIGIN_STAFF, sync_user_groups
 
 
 TOKEN_VERSION_CLAIM = "token_version"
@@ -73,6 +73,8 @@ class RegisterSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         password = validated_data.pop("password")
         user = User.objects.create_user(password=password, **validated_data)
+        user.account_origin = ACCOUNT_ORIGIN_PUBLIC
+        user.save(update_fields=["account_origin"])
         tokens = get_tokens_for_user(user)
         user.access = tokens["access"]
         user.refresh_token = tokens["refresh"]
@@ -94,6 +96,7 @@ class CurrentUserSerializer(serializers.ModelSerializer):
             "is_verified",
             "is_staff",
             "is_superuser",
+            "account_origin",
             "roles",
             "permissions",
         )
@@ -459,6 +462,7 @@ class UserAdminListSerializer(serializers.ModelSerializer):
             "is_verified",
             "is_staff",
             "is_superuser",
+            "account_origin",
             "groups",
             "created_at",
             "last_login",
@@ -516,6 +520,8 @@ class AdminUserCreateSerializer(serializers.ModelSerializer):
         groups = validated_data.pop("groups", [])
         password = validated_data.pop("password")
         user = User.objects.create_user(password=password, **validated_data)
+        user.account_origin = ACCOUNT_ORIGIN_STAFF
+        user.save(update_fields=["account_origin"])
         if groups:
             sync_user_groups(user, groups)
         return user

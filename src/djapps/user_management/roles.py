@@ -8,6 +8,21 @@ ROLE_EDITOR = "editor"
 ROLE_ADMIN = "admin"
 ROLE_SUPER_ADMIN = "super_admin"
 
+ACCOUNT_ORIGIN_STAFF = "staff"
+ACCOUNT_ORIGIN_PUBLIC = "public"
+ACCOUNT_ORIGIN_SOCIAL = "social"
+
+# Publishing, review, and API-key roles. Public registration and OAuth stay on ROLE_USER.
+PRIVILEGED_GROUPS = frozenset(
+    {
+        ROLE_DEVELOPER,
+        ROLE_RESEARCHER,
+        ROLE_EDITOR,
+        ROLE_ADMIN,
+        ROLE_SUPER_ADMIN,
+    }
+)
+
 ADMIN_GROUPS = (ROLE_ADMIN, ROLE_SUPER_ADMIN)
 DEFAULT_GROUPS = [
     ROLE_GUEST,
@@ -125,6 +140,17 @@ def ensure_group_permissions(group_name):
     permissions, missing = resolve_permissions(GROUP_PERMISSION_MAP[group_name])
     group.permissions.set(permissions)
     return group, missing
+
+
+def privileged_group_names(names):
+    return sorted(set(names) & PRIVILEGED_GROUPS)
+
+
+def public_account_cannot_hold(origin, names):
+    """Member accounts from public registration or OAuth cannot publish."""
+    if origin == ACCOUNT_ORIGIN_STAFF:
+        return []
+    return privileged_group_names(names)
 
 
 def ensure_default_user_group(user):

@@ -31,11 +31,15 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from ..models import User
 from .permissions import HasAnyGroup, HasPermission
 from ..roles import (
+    ACCOUNT_ORIGIN_SOCIAL,
+    ACCOUNT_ORIGIN_STAFF,
     DATASET_ADMIN_REQUIRED_PERMISSIONS,
     DATASET_EDITOR_REQUIRED_PERMISSIONS,
     DEVELOPER_API_PERMISSIONS,
+    PRIVILEGED_GROUPS,
     ROLE_RESEARCHER,
     USER_ADMIN_PERMISSIONS,
+    public_account_cannot_hold,
     sync_user_groups,
 )
 from .serializers import (
@@ -283,8 +287,16 @@ def _get_or_create_social_user(email, first_name="", last_name="", is_verified=T
         user.save(update_fields=updated_fields)
 
     if created:
+        user.account_origin = ACCOUNT_ORIGIN_SOCIAL
         user.set_unusable_password()
-        user.save(update_fields=["password"])
+        user.save(update_fields=["account_origin", "password"])
+    elif user.account_origin == ACCOUNT_ORIGIN_STAFF or user.groups.filter(
+        name__in=PRIVILEGED_GROUPS
+    ).exists():
+        raise ValidationError(
+            "Google and GitHub sign-in cannot open an NBS account. "
+            "Sign in with the password issued by NBS."
+        )
 
     from ..roles import ensure_default_user_group
 
@@ -2014,6 +2026,21 @@ class UserGroupAssignmentAPIView(UserManagementBaseAPIView):
         user = self.get_user(user_id)
         serializer = UserGroupAssignmentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        group_names = [
+            group.name for group in serializer.validated_data["groups"]
+        ]
+        blocked = public_account_cannot_hold(user.account_origin, group_names)
+        if blocked:
+            raise ValidationError(
+                {
+                    "groups": [
+                        "Public registration and Google or GitHub accounts stay members. "
+                        "Create the account from NBS user management before assigning "
+                        + ", ".join(blocked)
+                        + "."
+                    ]
+                }
+            )
         sync_user_groups(user, serializer.validated_data["groups"])
         return success_response(
             data=UserAdminDetailSerializer(user).data,
